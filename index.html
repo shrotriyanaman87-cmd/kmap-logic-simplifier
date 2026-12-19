@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Logic & K-Map Visualizer</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --accent: #38bdf8;
+      --green: #4ade80; --text: #f8fafc; --muted: #94a3b8; --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; color: var(--accent); }
+    p.sub { margin: 0 0 20px; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    select, input, button {
+      padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-size: 0.95rem;
+    }
+    input { flex: 1; min-width: 220px; }
+    button { background: var(--accent); color: #0f172a; font-weight: bold; cursor: pointer; border: none; }
+    button:hover { opacity: 0.9; }
+    table { border-collapse: collapse; margin: 16px auto; }
+    th, td { border: 1px solid var(--border); padding: 14px 22px; text-align: center; font-size: 1.1rem; }
+    th { background: #0f172a; color: var(--muted); font-size: 0.9rem; }
+    td { cursor: pointer; transition: 0.15s; user-select: none; min-width: 68px; }
+    td.one { background: rgba(74, 222, 128, 0.2); color: var(--green); font-weight: bold; }
+    td span.idx { display: block; font-size: 0.65rem; color: var(--muted); margin-top: 2px; }
+    .output { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-family: monospace; font-size: 1.05rem; }
+    .hl { color: var(--green); font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Digital Logic & K-Map Visualizer</h1>
+    <p class="sub">Interactive Karnaugh Map (2, 3, and 4 variables) with minterm input and canonical SOP output.</p>
+
+    <div class="card">
+      <div class="controls">
+        <select id="varCount" onchange="initMap()">
+          <option value="2">2 Variables (A, B)</option>
+          <option value="3" selected>3 Variables (A, B, C)</option>
+          <option value="4">4 Variables (A, B, C, D)</option>
+        </select>
+        <input type="text" id="mintermInput" placeholder="Enter minterms e.g. 0,1,2,5,7" />
+        <button onclick="applyMinterms()">Apply Minterms</button>
+        <button onclick="clearMap()" style="background:#334155;color:#f8fafc;">Clear</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="kmapContainer"></div>
+      <p style="text-align:center;color:var(--muted);font-size:0.85rem;margin:8px 0 0;">Tip: Click any cell to toggle between 0 and 1</p>
+    </div>
+
+    <div class="card">
+      <div class="output" id="sopOutput"></div>
+    </div>
+  </div>
+
+  <script>
+    const gray2 = ['00', '01', '11', '10'];
+    const gray1 = ['0', '1'];
+    let values = [];
+
+    function initMap() {
+      const n = parseInt(document.getElementById('varCount').value);
+      values = new Array(1 << n).fill(0);
+      if (n === 3) [0, 1, 2, 5, 7].forEach(i => values[i] = 1);
+      render();
+    }
+
+    function applyMinterms() {
+      const n = parseInt(document.getElementById('varCount').value);
+      const max = 1 << n;
+      values.fill(0);
+      const raw = document.getElementById('mintermInput').value;
+      raw.split(',').forEach(part => {
+        const m = parseInt(part.trim());
+        if (!isNaN(m) && m >= 0 && m < max) values[m] = 1;
+      });
+      render();
+    }
+
+    function clearMap() {
+      values.fill(0);
+      document.getElementById('mintermInput').value = '';
+      render();
+    }
+
+    function toggleCell(idx) {
+      values[idx] = values[idx] ? 0 : 1;
+      render();
+    }
+
+    function termFromIndex(idx, n) {
+      const vars = ['A', 'B', 'C', 'D'].slice(0, n);
+      const bin = idx.toString(2).padStart(n, '0');
+      return vars.map((v, i) => bin[i] === '1' ? v : v + "'").join('');
+    }
+
+    function render() {
+      const n = parseInt(document.getElementById('varCount').value);
+      const rows = n === 4 ? gray2 : gray1;
+      const cols = n === 2 ? gray1 : gray2;
+      const rowLabel = n === 4 ? 'AB' : 'A';
+      const colLabel = n === 2 ? 'B' : (n === 3 ? 'BC' : 'CD');
+
+      let html = `<table><thead><tr><th>${rowLabel} \\ ${colLabel}</th>`;
+      cols.forEach(c => html += `<th>${c}</th>`);
+      html += `</tr></thead><tbody>`;
+
+      rows.forEach(r => {
+        html += `<tr><th>${r}</th>`;
+        cols.forEach(c => {
+          const idx = parseInt(r + c, 2);
+          const v = values[idx];
+          html += `<td class="${v ? 'one' : ''}" onclick="toggleCell(${idx})">${v}<span class="idx">m${idx}</span></td>`;
+        });
+        html += `</tr>`;
+      });
+      html += `</tbody></table>`;
+      document.getElementById('kmapContainer').innerHTML = html;
+
+      const ones = values.map((v, i) => v ? i : -1).filter(i => i !== -1);
+      const sop = ones.length ? ones.map(i => termFromIndex(i, n)).join(' + ') : '0';
+      document.getElementById('mintermInput').value = ones.join(',');
+      document.getElementById('sopOutput').innerHTML =
+        `Active Minterms: <span class="hl">Σm(${ones.join(', ')})</span><br>` +
+        `Canonical SOP Expression: <span class="hl">F = ${sop}</span>`;
+    }
+
+    initMap();
+  </script>
+</body>
+</html>
